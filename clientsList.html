@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Harvest - the bulb</title>
+  <style>
+    * { box-sizing: border-box; }
+
+    body {
+      font-family: "Segoe UI", Tahoma, sans-serif;
+      margin: 0;
+      padding: 0;
+      background: #f5f6fa;
+      color: #333;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      min-height: 100vh;
+    }
+
+    h1 {
+      margin-top: 20px;
+      text-align: center;
+      color: #2f3640;
+    }
+
+    .container {
+      background: white;
+      border-radius: 10px;
+      box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+      padding: 20px;
+      margin: 20px;
+      width: 90%;
+      max-width: 900px;
+    }
+
+    form {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+
+    input[type="text"] {
+      flex: 1;
+      min-width: 120px;
+      padding: 10px;
+      border: 1px solid #ccc;
+      border-radius: 6px;
+    }
+
+    button {
+      padding: 10px 15px;
+      border: none;
+      border-radius: 6px;
+      background: #0984e3;
+      color: white;
+      cursor: pointer;
+      transition: 0.2s;
+    }
+
+    button:hover { background: #74b9ff; }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 10px;
+    }
+
+    th, td {
+      border: 1px solid #dcdde1;
+      padding: 8px;
+      text-align: center;
+    }
+
+    th { background-color: #f1f2f6; }
+
+    .actions button {
+      background: #636e72;
+      margin: 2px;
+    }
+
+    .actions button:hover {
+      background: #b2bec3;
+    }
+
+    .session-area {
+      margin-top: 30px;
+      text-align: center;
+    }
+
+    select {
+      padding: 8px;
+      border-radius: 6px;
+      border: 1px solid #ccc;
+    }
+
+    #sessionTableContainer {
+      margin-top: 20px;
+      display: none;
+    }
+
+    #clientSection {
+      display: none;
+      transition: 0.3s ease;
+    }
+
+    .toggle-btn {
+      margin-top: 10px;
+      background: #6c5ce7;
+    }
+
+    .toggle-btn:hover {
+      background: #a29bfe;
+    }
+
+    @media (max-width: 768px) {
+      form { flex-direction: column; }
+      input, button { width: 100%; }
+      table, th, td { font-size: 14px; }
+    }
+  </style>
+</head>
+<body>
+  <h1>Harvest - the bulb</h1>
+
+  <div class="container">
+    <form id="clientForm">
+      <input type="text" id="firstName" placeholder="First Name" required />
+      <input type="text" id="lastName" placeholder="Last Name" required />
+      <input type="text" id="caseId" placeholder="Case ID" required />
+      <button type="submit">Add Client</button>
+    </form>
+
+    <button class="toggle-btn" onclick="toggleClientList()">👁️ Show Clients</button>
+
+    <div id="clientSection">
+      <table id="clientTable">
+        <thead>
+          <tr>
+            <th>First Name</th>
+            <th>Last Name</th>
+            <th>Case ID</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+
+    <div class="session-area">
+      <button onclick="createSession()">➕ New Session</button>
+      <div style="margin-top: 10px;">
+        <label>📂 View Session:</label>
+        <select id="sessionSelect" onchange="loadSessionView(this.value)">
+          <option value="">--Select--</option>
+        </select>
+        <button onclick="downloadPDF()">📄 PDF</button>
+        <button onclick="deleteSession()">🗑️ Delete Session</button>
+      </div>
+    </div>
+
+    <div id="sessionTableContainer">
+      <h3 id="sessionTitle"></h3>
+      <table id="sessionTable">
+        <thead>
+          <tr>
+            <th>Attended</th>
+            <th>First Name</th>
+            <th>Last Name</th>
+            <th>Case ID</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- jsPDF + autoTable -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.28/jspdf.plugin.autotable.min.js"></script>
+
+  <script>
+    const clientForm = document.getElementById("clientForm");
+    const clientTableBody = document.querySelector("#clientTable tbody");
+    const sessionSelect = document.getElementById("sessionSelect");
+    const sessionContainer = document.getElementById("sessionTableContainer");
+    const sessionTitle = document.getElementById("sessionTitle");
+    const sessionTableBody = document.querySelector("#sessionTable tbody");
+    const clientSection = document.getElementById("clientSection");
+    const toggleBtn = document.querySelector(".toggle-btn");
+
+    let clients = JSON.parse(localStorage.getItem("clients")) || [];
+    let sessions = JSON.parse(localStorage.getItem("sessions")) || {};
+    let showClients = false;
+
+    // Initial load
+    renderClients();
+    renderSessions();
+
+    function toggleClientList() {
+      showClients = !showClients;
+      clientSection.style.display = showClients ? "block" : "none";
+      toggleBtn.textContent = showClients ? "🙈 Hide Clients" : "👁️ Show Clients";
+    }
+
+    clientForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const first = firstName.value.trim();
+      const last = lastName.value.trim();
+      const caseIdValue = caseId.value.trim();
+      if (!first || !last || !caseIdValue) return;
+      clients.push({ first, last, caseId: caseIdValue });
+      localStorage.setItem("clients", JSON.stringify(clients));
+      renderClients();
+      clientForm.reset();
+      if (!showClients) toggleClientList();
+    });
+
+    function renderClients() {
+      clientTableBody.innerHTML = "";
+      clients.forEach((c, i) => {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td>${c.first}</td>
+          <td>${c.last}</td>
+          <td>${c.caseId}</td>
+          <td class="actions">
+            <button onclick="editClient(${i})">✏️</button>
+            <button onclick="deleteClient(${i})">🗑️</button>
+          </td>
+        `;
+        clientTableBody.appendChild(tr);
+      });
+    }
+
+    function editClient(index) {
+      const c = clients[index];
+      const newFirst = prompt("Edit first name:", c.first);
+      const newLast = prompt("Edit last name:", c.last);
+      const newCase = prompt("Edit case ID:", c.caseId);
+      if (newFirst && newLast && newCase) {
+        clients[index] = { first: newFirst, last: newLast, caseId: newCase };
+        localStorage.setItem("clients", JSON.stringify(clients));
+        renderClients();
+      }
+    }
+
+    function deleteClient(index) {
+      if (confirm("Delete this client?")) {
+        clients.splice(index, 1);
+        localStorage.setItem("clients", JSON.stringify(clients));
+        renderClients();
+      }
+    }
+
+    function createSession() {
+      if (clients.length === 0) { alert("Please add clients first!"); return; }
+      const sessionName = prompt("Enter session name or date:");
+      if (!sessionName) return;
+      if (sessions[sessionName]) { alert("Session already exists!"); return; }
+      sessions[sessionName] = clients.map(c => ({ ...c, attended: false }));
+      localStorage.setItem("sessions", JSON.stringify(sessions));
+      renderSessions();
+      loadSessionView(sessionName);
+    }
+
+    function renderSessions() {
+      sessionSelect.innerHTML = '<option value="">--Select--</option>';
+      Object.keys(sessions).forEach(session => {
+        const option = document.createElement("option");
+        option.value = session;
+        option.textContent = session;
+        sessionSelect.appendChild(option);
+      });
+    }
+
+    function loadSessionView(sessionName) {
+      if (!sessionName) { sessionContainer.style.display = "none"; return; }
+      const sessionClients = sessions[sessionName];
+      sessionTitle.textContent = "Session: " + sessionName;
+      sessionContainer.style.display = "block";
+      sessionTableBody.innerHTML = "";
+      sessionClients.forEach((c, i) => {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td><input type="checkbox" ${c.attended ? "checked" : ""} onchange="toggleAttendance('${sessionName}', ${i}, this.checked)"></td>
+          <td>${c.first}</td>
+          <td>${c.last}</td>
+          <td>${c.caseId}</td>
+        `;
+        sessionTableBody.appendChild(tr);
+      });
+    }
+
+    function toggleAttendance(sessionName, index, checked) {
+      sessions[sessionName][index].attended = checked;
+      localStorage.setItem("sessions", JSON.stringify(sessions));
+    }
+
+    function deleteSession() {
+      const sessionName = sessionSelect.value;
+      if (!sessionName) return alert("Select a session first!");
+      if (confirm(`Delete session "${sessionName}"?`)) {
+        delete sessions[sessionName];
+        localStorage.setItem("sessions", JSON.stringify(sessions));
+        renderSessions();
+        sessionContainer.style.display = "none";
+      }
+    }
+
+    function downloadPDF() {
+  const sessionName = sessionSelect.value;
+  if (!sessionName) { alert("Select a session first!"); return; }
+  const { jsPDF } = window.jspdf;
+  const pdf = new jsPDF();
+  pdf.setFontSize(16);
+  pdf.text(`Session: ${sessionName}`, 14, 20);
+  const sessionClients = sessions[sessionName];
+  const tableData = sessionClients.map(c => [
+    c.first + " " + c.last,
+    c.caseId,
+    c.attended ? "Yes" : "No"
+  ]);
+  pdf.autoTable({
+    head: [['Client Name', 'Case ID', 'Attended']],
+    body: tableData,
+    startY: 30,
+    theme: 'grid',
+    headStyles: { fillColor: [41, 128, 185], textColor: 255 },
+    styles: { cellPadding: 3, fontSize: 12 },
+  });
+  pdf.save(`${sessionName}.pdf`);
+}
+
+  </script>
+</body>
+</html>
